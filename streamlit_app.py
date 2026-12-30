@@ -32,10 +32,10 @@ ingredients_list = st.multiselect(
 if ingredients_list:
 
     ingredients_string = ''
-    st.subheader(fruit_chosen + ' Nutrition Information')
+   
     for fruit_chosen in ingredients_list:
         ingredients_string += fruit_chosen + ' '
-
+        st.subheader(fruit_chosen + ' Nutrition Information')
     # st.write(ingredients_string)
         smoothiefroot_response = requests.get("https://my.smoothiefroot.com/api/fruit/" + fruit_chosen.lower(),timeout=10)
 
