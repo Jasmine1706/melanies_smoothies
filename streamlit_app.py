@@ -1,40 +1,80 @@
-# Import python packages
 import streamlit as st
-
-# Write directly to the app
-st.title(":cup_with_straw: Customize Your Smoothie! :cup_with_straw:")
-st.write(
-  """Choose the fruits you want in your smoothie!
-  """
-)
-
-name_on_order = st.text_input('Name on Smoothie:')
-st.write("The name of your smoothie will be:", name_on_order)
-
 from snowflake.snowpark.functions import col
 
-cnx=st.connection("snowflake")
-session=cnx.session();
+# Page configuration
+st.set_page_config(
+    page_title="Customize Your Smoothie",
+    page_icon="🥤"
+)
 
-my_dataframe = session.table("smoothies.public.fruit_options").select(col('FRUIT_NAME'))
-st.dataframe(data=my_dataframe, use_container_width=True)
+# App title
+st.title(":cup_with_straw: Customize Your Smoothie! :cup_with_straw:")
 
-ingredients_list=st.multiselect('Choose upto 5 ingredients:',my_dataframe, max_selections=5)
+st.write("Choose the fruits you want in your smoothie!")
 
-if ingredients_list:
-   
-   ingredients_string=''
-   for fruit_chosen in ingredients_list:
-      ingredients_string+=fruit_chosen + ' '
+# Customer name
+name_on_order = st.text_input("Name on Smoothie:")
 
-   #st.write(ingredients_string)
+st.write("The name of your smoothie will be:", name_on_order)
 
-   my_insert_stmt = """ insert into smoothies.public.orders(ingredients,name_on_order)
-                    values ('""" + ingredients_string + """', '""" + name_on_order + """')"""
+# Connect to Snowflake
+try:
+    cnx = st.connection("snowflake")
+    session = cnx.session()
 
-   #st.write(my_insert_stmt)
-   time_to_insert=st.button('Submit Order')
+    # Retrieve available fruits
+    my_dataframe = (
+        session.table("SMOOTHIES.PUBLIC.FRUIT_OPTIONS")
+        .select(col("FRUIT_NAME"))
+    )
 
-   if time_to_insert:
-      session.sql(my_insert_stmt).collect()
-      st.success('Your Smoothie is ordered!', icon="✅")
+    # Display available fruits
+    st.subheader("Available Fruits")
+    st.dataframe(my_dataframe.to_pandas(), use_container_width=True)
+
+    # Convert Snowpark DataFrame to Python list
+    fruit_names = [
+        row["FRUIT_NAME"]
+        for row in my_dataframe.collect()
+    ]
+
+    # Select ingredients
+    ingredients_list = st.multiselect(
+        "Choose up to 5 ingredients:",
+        fruit_names,
+        max_selections=5
+    )
+
+    # Submit order
+    if st.button("Submit Order"):
+
+        if not name_on_order.strip():
+            st.warning("Please enter your name.")
+
+        elif not ingredients_list:
+            st.warning("Please select at least one fruit.")
+
+        else:
+            ingredients_string = " ".join(ingredients_list)
+
+            # Insert order into Snowflake
+            session.sql(
+                """
+                INSERT INTO SMOOTHIES.PUBLIC.ORDERS
+                (INGREDIENTS, NAME_ON_ORDER)
+                VALUES (?, ?)
+                """,
+                params=[
+                    ingredients_string,
+                    name_on_order.strip()
+                ]
+            ).collect()
+
+            st.success(
+                "Your Smoothie is ordered!",
+                icon="✅"
+            )
+
+except Exception as e:
+    st.error("Unable to connect to Snowflake or process your order.")
+    st.exception(e)
